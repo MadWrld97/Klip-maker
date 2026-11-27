@@ -27,14 +27,15 @@
       </label>
       <input type="file" id="videoFileInput" accept="video/*" multiple hidden />
 
-      <label class="btn btn-secondary" for="audioFileInput" title="Cargar música o pista de audio">
+      <label class="btn btn-secondary" for="customAudioFileInput" title="Cargar audio, canciones o efectos desde tu PC o teléfono a la línea de tiempo">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
           <path d="M9 18V5l12-2v13"></path>
           <circle cx="6" cy="18" r="3"></circle>
           <circle cx="18" cy="16" r="3"></circle>
         </svg>
-        Importar Música
+        <span>+ Audio / Música</span>
       </label>
+      <input type="file" id="customAudioFileInput" accept="audio/*, .mp3, .wav, .m4a, .aac, .ogg, .flac, .wma, .opus, audio/mpeg, audio/mp4, audio/x-m4a, audio/wav" multiple hidden />
       <input type="file" id="audioFileInput" accept="audio/*" hidden />
 
       <button id="btnLoadDemo" class="btn btn-accent-outline" title="Genera un video de demostración animado para probar todas las funciones al instante">
@@ -122,9 +123,19 @@
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><path d="M19.07 4.93a10 10 0 0 1 0 14.14M15.54 8.46a5 5 0 0 1 0 7.07"></path></svg>
           <span>Audio</span>
         </button>
+        <button id="btnToggleFloatingPanel" class="tab-btn btn-float-toggle" type="button" title="Desacoplar / Modo ventana flotante redimensionable">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect><polyline points="15 3 21 3 21 9"></polyline><polyline points="9 21 3 21 3 15"></polyline><line x1="21" y1="3" x2="14" y2="10"></line><line x1="3" y1="21" x2="10" y2="14"></line></svg>
+          <span id="floatBtnLabel">Flotante</span>
+        </button>
       </nav>
 
-      <div class="sidebar-content">
+      <div class="sidebar-content" id="sidebarContent">
+        <div class="floating-drag-bar" id="floatingDragBar">
+          <span>⠿ Panel Flotante (Arrastra para mover / esquina para tamaño)</span>
+          <div class="floating-panel-actions">
+            <button type="button" class="floating-panel-btn" id="btnDockPanel" title="Reanclar panel al lateral izquierdo">🗖 Reanclar</button>
+          </div>
+        </div>
         <!-- PESTAÑA 1: MEDIOS -->
         <section id="tab-media" class="tab-pane active">
           <div class="pane-header">
@@ -175,6 +186,27 @@
                 <button class="chip speed-preset" data-speed="3">3.0x</button>
                 <button class="chip speed-preset" data-speed="4">4.0x (Rápido)</button>
               </div>
+              <small id="speedSyncAudioNote" style="display:block; color:#10b981; font-size:11px; margin-top:6px; font-weight:500;">
+                ⚡ La velocidad del audio se ajusta automáticamente junto con la del video.
+              </small>
+            </div>
+
+            <div class="control-block">
+              <div class="control-label-row">
+                <label>🔊 Volumen del Clip (Audio vinculado)</label>
+                <span id="speedClipVolBadge" class="value-pill">100%</span>
+              </div>
+              <input type="range" id="speedClipVolumeSlider" min="0" max="200" value="100" />
+              <div class="preset-chips" style="margin-top:6px; margin-bottom:0;">
+                <button type="button" class="chip speed-clip-vol-btn" data-vol="0">🔇 Mute</button>
+                <button type="button" class="chip speed-clip-vol-btn" data-vol="50">🔉 50%</button>
+                <button type="button" class="chip speed-clip-vol-btn active" data-vol="100">🔊 100%</button>
+                <button type="button" class="chip speed-clip-vol-btn" data-vol="150">📢 150%</button>
+                <button type="button" class="chip speed-clip-vol-btn" data-vol="200">🔥 200%</button>
+              </div>
+              <small style="display:block; color:var(--text-muted); font-size:11px; margin-top:6px;">
+                Permite bajar el volumen o amplificarlo hasta 200% si el audio original es bajo.
+              </small>
             </div>
 
             <div class="control-block">
@@ -284,6 +316,10 @@
               <button class="frame-preset-btn" data-frame="minimal">✨ Minimal Pro</button>
               <button class="frame-preset-btn" data-frame="arcade">👾 Retro Arcade</button>
               <button class="frame-preset-btn" data-frame="cambox">🔴 Stream Live</button>
+              <button class="frame-preset-btn" data-frame="gta6">🌴 GTA 6 Vice City</button>
+              <button class="frame-preset-btn" data-frame="anime">⚡ Anime Power</button>
+              <button class="frame-preset-btn" data-frame="synthwave">🌆 Synthwave 80s</button>
+              <button class="frame-preset-btn" data-frame="warzone">🪖 Warzone HUD</button>
               <label class="frame-preset-btn" for="customFrameInput" style="text-align:center; cursor:pointer;">🖼️ Subir PNG</label>
               <input type="file" id="customFrameInput" accept="image/*" hidden />
             </div>
@@ -298,6 +334,17 @@
                 <input type="text" id="gamerChannelTag" class="input-text" placeholder="Ej: @TuCanalGamer" value="" />
               </div>
             </div>
+
+            <div class="control-label-row" style="margin-top:8px;">
+              <small>Grosor de Línea del Marco</small>
+              <span id="gamerFrameThicknessBadge" class="value-pill">6px</span>
+            </div>
+            <input type="range" id="gamerFrameThickness" min="2" max="24" step="1" value="6" />
+
+            <label class="checkbox-row" style="margin-top:8px;">
+              <input type="checkbox" id="chkFrameAnimated" checked />
+              <span>✨ Marco animado en vivo (efectos de pulso, neón y degradado dinámico)</span>
+            </label>
 
             <div style="margin-top:10px; border-top:1px solid var(--border-color); padding-top:8px;">
               <small style="display:block; margin-bottom:6px; font-weight:600;">Logo / Imagen + Etiqueta del Canal Promocionado (Puedes arrastrarlo en pantalla)</small>
@@ -621,7 +668,7 @@
 
           <div id="transitionControlsWrap" class="controls-group disabled-group">
             <div class="control-block">
-              <label class="block-title">Transición de Entrada (Al iniciar el clip)</label>
+              <label class="block-title" style="color:var(--accent);">🟢 Transición de Entrada (Al iniciar el clip)</label>
               <div class="transition-grid">
                 <button class="trans-btn active" data-trans="none">Ninguna</button>
                 <button class="trans-btn" data-trans="fade">⬛ Fundido (Fade)</button>
@@ -643,21 +690,50 @@
 
             <div class="control-block">
               <div class="control-label-row">
-                <label>Duración de la transición</label>
+                <label>Duración Entrada</label>
                 <span id="transDurationBadge" class="value-pill">0.6s</span>
               </div>
               <input type="range" id="transDurationSlider" min="0.2" max="2.0" step="0.1" value="0.6" />
             </div>
 
+            <div class="control-block" style="border-top:1px solid var(--border-color); padding-top:12px; margin-top:12px;">
+              <label class="block-title" style="color:#f43f5e;">🔴 Transición de Salida (Al finalizar el clip)</label>
+              <div class="transition-grid">
+                <button class="trans-out-btn active" data-trans="none">Ninguna</button>
+                <button class="trans-out-btn" data-trans="fade">⬛ Fundido (Fade Out)</button>
+                <button class="trans-out-btn" data-trans="flash">⬜ Destello Blanco</button>
+                <button class="trans-out-btn" data-trans="slide-left">⬅️ Deslizar Izq.</button>
+                <button class="trans-out-btn" data-trans="slide-right">➡️ Deslizar Der.</button>
+                <button class="trans-out-btn" data-trans="slide-up">⬆️ Deslizar Arriba</button>
+                <button class="trans-out-btn" data-trans="slide-down">⬇️ Deslizar Abajo</button>
+                <button class="trans-out-btn" data-trans="zoom-in">🔍 Zoom In Out</button>
+                <button class="trans-out-btn" data-trans="zoom-out">🔎 Zoom Out</button>
+                <button class="trans-out-btn" data-trans="spin">🌀 Giro Salida</button>
+                <button class="trans-out-btn" data-trans="glitch">⚡ Glitch Out</button>
+                <button class="trans-out-btn" data-trans="wipe-right">🎬 Cortina H.</button>
+                <button class="trans-out-btn" data-trans="wipe-down">🎬 Cortina V.</button>
+                <button class="trans-out-btn" data-trans="blur-in">🌫️ Desenfoque</button>
+                <button class="trans-out-btn" data-trans="shake">💥 Impacto Shake</button>
+              </div>
+            </div>
+
+            <div class="control-block">
+              <div class="control-label-row">
+                <label>Duración Salida</label>
+                <span id="transOutDurationBadge" class="value-pill">0.6s</span>
+              </div>
+              <input type="range" id="transOutDurationSlider" min="0.2" max="2.0" step="0.1" value="0.6" />
+            </div>
+
             <div class="control-block">
               <label class="checkbox-row">
                 <input type="checkbox" id="chkFadeOutClip" />
-                <span>Añadir Fundido a Negro al final de este clip (Fade Out)</span>
+                <span>Acceso rápido: Fundido a Negro al final de este clip (Fade Out)</span>
               </label>
             </div>
 
             <button id="btnApplyTransAll" class="btn btn-accent-outline btn-sm" style="width:100%;">
-              Aplicar esta transición a todos los clips
+              Aplicar estas transiciones (Entrada y Salida) a todos los clips
             </button>
           </div>
         </section>
@@ -754,7 +830,17 @@
         <section id="tab-audio" class="tab-pane">
           <div class="pane-header">
             <h3>🔊 Audio Separado, Sonidos y Música</h3>
-            <p class="pane-subtitle">Separa el audio del video en su propia línea, agrega efectos de sonido (SFX) y ajusta la música.</p>
+            <p class="pane-subtitle">Agrega audios de tu PC/móvil, separa el audio del video, ajusta volumen o añade efectos SFX.</p>
+          </div>
+
+          <div class="control-block" style="background: rgba(16, 185, 129, 0.08); border: 1px solid rgba(16, 185, 129, 0.3); border-radius: 8px; padding: 12px;">
+            <label class="block-title" style="color: #34d399; margin-top:0;">📁 Cargar Audio desde tu PC o Teléfono</label>
+            <p style="font-size:11px; color:var(--text-muted); margin-bottom:8px;">
+              Sube canciones, música o audios (.mp3, .wav, .m4a, .aac, .ogg) para insertarlos directamente en la línea de tiempo en la posición actual del cabezal:
+            </p>
+            <label for="customAudioFileInput" class="btn btn-primary btn-sm" style="width:100%; cursor:pointer; display:flex; align-items:center; justify-content:center; gap:6px;">
+              🎵 + Seleccionar Audio desde este dispositivo
+            </label>
           </div>
 
           <div class="control-block">
@@ -775,7 +861,14 @@
                 <label>Volumen del Video Seleccionado</label>
                 <span id="clipVolBadge" class="value-pill">100%</span>
               </div>
-              <input type="range" id="clipVolumeSlider" min="0" max="100" value="100" />
+              <input type="range" id="clipVolumeSlider" min="0" max="200" value="100" />
+              <div class="preset-chips" style="margin-top:6px; margin-bottom:0;">
+                <button type="button" class="chip clip-vol-preset-btn" data-vol="0">🔇 Mute</button>
+                <button type="button" class="chip clip-vol-preset-btn" data-vol="50">🔉 50%</button>
+                <button type="button" class="chip clip-vol-preset-btn active" data-vol="100">🔊 100%</button>
+                <button type="button" class="chip clip-vol-preset-btn" data-vol="150">📢 150%</button>
+                <button type="button" class="chip clip-vol-preset-btn" data-vol="200">🔥 200%</button>
+              </div>
               <label class="checkbox-row" style="margin-top:6px;">
                 <input type="checkbox" id="chkMuteClip" />
                 <span>🔇 Silenciar audio integrado de este video</span>
@@ -812,7 +905,14 @@
               <small>Volumen de este Audio</small>
               <span id="audioClipVolBadge" class="value-pill">100%</span>
             </div>
-            <input type="range" id="audioClipVolumeSlider" min="0" max="150" value="100" />
+            <input type="range" id="audioClipVolumeSlider" min="0" max="200" value="100" />
+            <div class="preset-chips" style="margin-top:6px; margin-bottom:8px;">
+              <button type="button" class="chip audio-clip-vol-preset-btn" data-vol="0">🔇 Mute</button>
+              <button type="button" class="chip audio-clip-vol-preset-btn" data-vol="50">🔉 50%</button>
+              <button type="button" class="chip audio-clip-vol-preset-btn active" data-vol="100">🔊 100%</button>
+              <button type="button" class="chip audio-clip-vol-preset-btn" data-vol="150">📢 150%</button>
+              <button type="button" class="chip audio-clip-vol-preset-btn" data-vol="200">🔥 200%</button>
+            </div>
             <div class="trim-grid" style="margin-top:8px;">
               <div>
                 <small>Posición en Timeline (s)</small>
@@ -831,6 +931,9 @@
                 <input type="number" id="audioClipTrimEnd" class="input-num" min="0.1" step="0.1" value="5" />
               </div>
             </div>
+            <small id="audioClipSyncInfo" style="display:block; color:#10b981; font-size:11px; margin-top:8px;">
+              ⚡ Sincronizado: la velocidad y volumen se pueden modificar libremente.
+            </small>
           </div>
 
           <div class="control-block">
@@ -862,6 +965,7 @@
         </section>
       </div>
     </aside>
+    <div id="sidebarResizer" class="sidebar-resizer" title="Arrastra horizontalmente para cambiar el tamaño del panel lateral (Doble clic para restablecer)"></div>
 
     <!-- PANEL CENTRAL: VISTA PREVIA DEL VIDEO -->
     <section class="preview-stage">
@@ -957,6 +1061,10 @@
           🔊 <span>Separar Audio</span>
         </button>
 
+        <label for="customAudioFileInput" class="btn btn-tool" title="Agregar archivo de audio o música desde tu PC o teléfono" style="cursor:pointer;">
+          🎵 <span>+ Audio</span>
+        </label>
+
         <div class="divider-v"></div>
 
         <button id="btnMoveLeft" class="btn btn-tool" title="Mover segmento a la izquierda">
@@ -1004,7 +1112,10 @@
         <div class="track-header ruler-corner">TIEMPO</div>
         <div class="track-header"><span>🔤 Títulos / Texto</span></div>
         <div class="track-header"><span>🎬 Video Principal</span></div>
-        <div class="track-header"><span>🔊 Audio / Sonidos</span></div>
+        <div class="track-header" style="display:flex; justify-content:space-between; align-items:center;">
+          <span>🔊 Audio / Sonidos</span>
+          <label for="customAudioFileInput" class="chip" style="padding:1px 6px; font-size:10px; cursor:pointer;" title="Agregar archivo de audio desde PC o teléfono">+</label>
+        </div>
       </div>
 
       <div class="timeline-scroll-area" id="timelineScrollArea">
