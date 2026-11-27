@@ -2779,6 +2779,25 @@
     });
   }
 
+  // Utilidad para trazado seguro de rectángulos con esquinas redondeadas
+  function safeRoundRect(ctx, x, y, width, height, radius) {
+    if (width <= 0 || height <= 0) return;
+    const maxR = Math.min(width, height) / 2;
+    const r = Math.max(0, Math.min(maxR, Number(radius) || 0));
+    if (typeof ctx.roundRect === 'function') {
+      try {
+        ctx.roundRect(x, y, width, height, r);
+        return;
+      } catch (_) {}
+    }
+    ctx.moveTo(x + r, y);
+    ctx.arcTo(x + width, y, x + width, y + height, r);
+    ctx.arcTo(x + width, y + height, x, y + height, r);
+    ctx.arcTo(x, y + height, x, y, r);
+    ctx.arcTo(x, y, x + width, y, r);
+    ctx.closePath();
+  }
+
   function drawGamerStreamFrame(ctx, w, h) {
     const gf = state.gamerFrame;
     if (!gf) return;
@@ -2793,363 +2812,376 @@
     }
 
     ctx.save();
-    const color = gf.color || '#ff6b00';
+    try {
+      const color = gf.color || '#ff6b00';
+      const isExport = Boolean(state.isExporting);
 
-    if (gf.type === 'custom' && gf.customImg) {
-      ctx.drawImage(gf.customImg, 0, 0, w, h);
-    } else if (gf.type === 'neon') {
-      // Marco Neón Streamer (Bordes luminosos + esquinas cyberpunk)
-      const pad = Math.round(Math.min(w, h) * 0.022);
-      ctx.strokeStyle = color;
-      ctx.lineWidth = Math.max(4, Math.round(w * 0.006));
-      ctx.shadowColor = color;
-      ctx.shadowBlur = 18;
-      ctx.strokeRect(pad, pad, w - pad * 2, h - pad * 2);
+      if (gf.type === 'custom' && gf.customImg) {
+        ctx.drawImage(gf.customImg, 0, 0, w, h);
+      } else if (gf.type === 'neon') {
+        // Marco Neón Streamer (Bordes luminosos + esquinas cyberpunk)
+        const pad = Math.round(Math.min(w, h) * 0.022);
+        ctx.strokeStyle = color;
+        ctx.lineWidth = Math.max(4, Math.round(w * 0.006));
+        if (!isExport) {
+          ctx.shadowColor = color;
+          ctx.shadowBlur = 10;
+        }
+        ctx.strokeRect(pad, pad, Math.max(1, w - pad * 2), Math.max(1, h - pad * 2));
 
-      // Esquinas reforzadas
-      const cornerLen = Math.round(Math.min(w, h) * 0.09);
-      ctx.lineWidth = Math.max(8, Math.round(w * 0.012));
-      ctx.beginPath();
-      // Arriba-Izq
-      ctx.moveTo(pad, pad + cornerLen); ctx.lineTo(pad, pad); ctx.lineTo(pad + cornerLen, pad);
-      // Arriba-Der
-      ctx.moveTo(w - pad - cornerLen, pad); ctx.lineTo(w - pad, pad); ctx.lineTo(w - pad, pad + cornerLen);
-      // Abajo-Izq
-      ctx.moveTo(pad, h - pad - cornerLen); ctx.lineTo(pad, h - pad); ctx.lineTo(pad + cornerLen, h - pad);
-      // Abajo-Der
-      ctx.moveTo(w - pad - cornerLen, h - pad); ctx.lineTo(w - pad, h - pad); ctx.lineTo(w - pad, h - pad - cornerLen);
-      ctx.stroke();
-      ctx.shadowBlur = 0;
-    } else if (gf.type === 'shooter') {
-      // Marco Shooter Táctico (HUD Militar + Esquinas + Mira central sutil)
-      const pad = Math.round(Math.min(w, h) * 0.028);
-      ctx.strokeStyle = color;
-      ctx.lineWidth = Math.max(3, Math.round(w * 0.004));
-      const cLen = Math.round(Math.min(w, h) * 0.07);
-
-      // 4 esquinas tácticas
-      ctx.beginPath();
-      ctx.moveTo(pad, pad + cLen); ctx.lineTo(pad, pad); ctx.lineTo(pad + cLen, pad);
-      ctx.moveTo(w - pad - cLen, pad); ctx.lineTo(w - pad, pad); ctx.lineTo(w - pad, pad + cLen);
-      ctx.moveTo(pad, h - pad - cLen); ctx.lineTo(pad, h - pad); ctx.lineTo(pad + cLen, h - pad);
-      ctx.moveTo(w - pad - cLen, h - pad); ctx.lineTo(w - pad, h - pad); ctx.lineTo(w - pad, h - pad - cLen);
-      ctx.stroke();
-
-      // Indicador REC Táctico arriba a la derecha
-      ctx.fillStyle = 'rgba(15, 23, 42, 0.78)';
-      const badgeW = Math.round(w * 0.18);
-      const badgeH = Math.round(w * 0.042);
-      ctx.fillRect(w - pad - badgeW, pad + 10, badgeW, badgeH);
-      ctx.fillStyle = '#ef4444';
-      ctx.beginPath();
-      ctx.arc(w - pad - badgeW + badgeH * 0.45, pad + 10 + badgeH / 2, badgeH * 0.2, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = '#f8fafc';
-      ctx.font = `700 ${Math.round(badgeH * 0.5)}px monospace`;
-      ctx.textAlign = 'left';
-      ctx.textBaseline = 'middle';
-      ctx.fillText('REC ● HUD', w - pad - badgeW + badgeH * 0.8, pad + 10 + badgeH / 2);
-    } else if (gf.type === 'twitch') {
-      // Marco Streamer Pro (Barras superior e inferior estilizadas)
-      const barH = Math.round(h * 0.045);
-      const grad = ctx.createLinearGradient(0, 0, w, 0);
-      grad.addColorStop(0, '#0f172a');
-      grad.addColorStop(0.5, color);
-      grad.addColorStop(1, '#0f172a');
-      ctx.fillStyle = grad;
-      ctx.fillRect(0, 0, w, barH);
-      ctx.fillRect(0, h - barH, w, barH);
-
-      ctx.strokeStyle = color;
-      ctx.lineWidth = 4;
-      ctx.strokeRect(2, 2, w - 4, h - 4);
-    } else if (gf.type === 'esports') {
-      // Marco Esports Gold Competitivo
-      const pad = Math.round(Math.min(w, h) * 0.02);
-      const grad = ctx.createLinearGradient(0, 0, w, h);
-      grad.addColorStop(0, '#fbbf24');
-      grad.addColorStop(0.5, '#f59e0b');
-      grad.addColorStop(1, '#b45309');
-      ctx.strokeStyle = grad;
-      ctx.lineWidth = Math.max(6, Math.round(w * 0.009));
-      ctx.strokeRect(pad, pad, w - pad * 2, h - pad * 2);
-    } else if (gf.type === 'cyberpunk') {
-      // Marco Cyberpunk 2077 (Biselado amarillo/cian con cortes angulares)
-      const pad = Math.round(Math.min(w, h) * 0.024);
-      const cut = Math.round(Math.min(w, h) * 0.06);
-      ctx.strokeStyle = '#facc15';
-      ctx.lineWidth = Math.max(5, Math.round(w * 0.008));
-      ctx.shadowColor = '#06b6d4';
-      ctx.shadowBlur = 14;
-      ctx.beginPath();
-      ctx.moveTo(pad + cut, pad);
-      ctx.lineTo(w - pad, pad);
-      ctx.lineTo(w - pad, h - pad - cut);
-      ctx.lineTo(w - pad - cut, h - pad);
-      ctx.lineTo(pad, h - pad);
-      ctx.lineTo(pad, pad + cut);
-      ctx.closePath();
-      ctx.stroke();
-      ctx.shadowBlur = 0;
-
-      ctx.fillStyle = '#06b6d4';
-      ctx.font = `800 ${Math.max(12, Math.round(w * 0.02))}px monospace`;
-      ctx.fillText('CYBER // SYS_2077', pad + cut + 8, pad + Math.round(w * 0.025));
-    } else if (gf.type === 'fire') {
-      // Marco Fuego Intenso (Gradiente cálido pulsante)
-      const pad = Math.round(Math.min(w, h) * 0.02);
-      const pulse = 0.5 + 0.5 * Math.sin(state.currentTime * 6);
-      const grad = ctx.createLinearGradient(0, h, 0, 0);
-      grad.addColorStop(0, '#dc2626');
-      grad.addColorStop(0.5, '#f97316');
-      grad.addColorStop(1, '#facc15');
-      ctx.strokeStyle = grad;
-      ctx.lineWidth = Math.max(6, Math.round(w * (0.009 + pulse * 0.004)));
-      ctx.shadowColor = '#f97316';
-      ctx.shadowBlur = 22 + pulse * 12;
-      ctx.strokeRect(pad, pad, w - pad * 2, h - pad * 2);
-      ctx.shadowBlur = 0;
-    } else if (gf.type === 'rgb') {
-      // Marco RGB Gamer Dinámico (Rotación de matiz en tiempo real)
-      const pad = Math.round(Math.min(w, h) * 0.022);
-      const hue = Math.floor((state.currentTime * 90) % 360);
-      const c1 = `hsl(${hue}, 100%, 55%)`;
-      const c2 = `hsl(${(hue + 120) % 360}, 100%, 55%)`;
-      const c3 = `hsl(${(hue + 240) % 360}, 100%, 55%)`;
-      const grad = ctx.createLinearGradient(0, 0, w, h);
-      grad.addColorStop(0, c1);
-      grad.addColorStop(0.5, c2);
-      grad.addColorStop(1, c3);
-      ctx.strokeStyle = grad;
-      ctx.lineWidth = Math.max(6, Math.round(w * 0.01));
-      ctx.shadowColor = c1;
-      ctx.shadowBlur = 20;
-      ctx.strokeRect(pad, pad, w - pad * 2, h - pad * 2);
-      ctx.shadowBlur = 0;
-    } else if (gf.type === 'minimal') {
-      // Marco Minimalista Redondeado Elegante
-      const pad = Math.round(Math.min(w, h) * 0.03);
-      ctx.strokeStyle = color;
-      ctx.lineWidth = Math.max(3, Math.round(w * 0.0045));
-      ctx.beginPath();
-      ctx.roundRect(pad, pad, w - pad * 2, h - pad * 2, Math.round(Math.min(w, h) * 0.04));
-      ctx.stroke();
-    } else if (gf.type === 'arcade') {
-      // Marco Retro Arcade 8-Bit
-      const pad = Math.round(Math.min(w, h) * 0.025);
-      ctx.strokeStyle = '#a855f7';
-      ctx.lineWidth = Math.max(4, Math.round(w * 0.006));
-      ctx.strokeRect(pad, pad, w - pad * 2, h - pad * 2);
-      ctx.strokeStyle = '#22d3ee';
-      ctx.strokeRect(pad + 6, pad + 6, w - (pad + 6) * 2, h - (pad + 6) * 2);
-      ctx.fillStyle = '#facc15';
-      ctx.font = `800 ${Math.max(13, Math.round(w * 0.024))}px monospace`;
-      ctx.textAlign = 'center';
-      ctx.fillText('1UP  HIGH SCORE  999990', w / 2, pad + 26);
-    } else if (gf.type === 'cambox') {
-      // Marco Divisor Facecam + Gameplay (Ideal para 9:16 TikTok con cámara arriba y juego abajo)
-      const splitY = Math.round(h * 0.34);
-      ctx.strokeStyle = color;
-      ctx.lineWidth = Math.max(5, Math.round(w * 0.008));
-      ctx.shadowColor = color;
-      ctx.shadowBlur = 14;
-      ctx.strokeRect(4, 4, w - 8, h - 8);
-      ctx.beginPath();
-      ctx.moveTo(0, splitY);
-      ctx.lineTo(w, splitY);
-      ctx.stroke();
-      ctx.shadowBlur = 0;
-    } else if (gf.type === 'gta6') {
-      // Marco GTA 6 Vice City / Leonida (Neón fucsia + naranja sunset + cyan tropical + palmeras)
-      const pad = Math.round(Math.min(w, h) * 0.022);
-      const thick = Math.max(3, Math.round(w * (gf.thickness || 6) * 0.0016));
-      const animOffset = gf.animated !== false ? (state.currentTime * 0.6) % 1 : 0;
-      const pulse = gf.animated !== false ? (0.8 + 0.2 * Math.sin(state.currentTime * 4.5)) : 1.0;
-
-      const grad = ctx.createLinearGradient(0, 0, w, h);
-      grad.addColorStop((0 + animOffset) % 1, '#ff007f');
-      grad.addColorStop((0.35 + animOffset) % 1, '#ff6a00');
-      grad.addColorStop((0.7 + animOffset) % 1, '#00f5d4');
-      grad.addColorStop(1, '#ff007f');
-
-      ctx.strokeStyle = grad;
-      ctx.lineWidth = thick;
-      ctx.shadowColor = '#ff007f';
-      ctx.shadowBlur = 18 * pulse;
-      ctx.strokeRect(pad, pad, w - pad * 2, h - pad * 2);
-
-      ctx.strokeStyle = '#00f5d4';
-      ctx.lineWidth = Math.max(1.5, Math.round(thick * 0.35));
-      ctx.shadowColor = '#00f5d4';
-      ctx.shadowBlur = 10 * pulse;
-      ctx.strokeRect(pad + thick + 3, pad + thick + 3, w - (pad + thick + 3) * 2, h - (pad + thick + 3) * 2);
-      ctx.shadowBlur = 0;
-
-      ctx.fillStyle = '#ff007f';
-      ctx.font = `900 ${Math.max(12, Math.round(w * 0.024))}px 'Arial Black', sans-serif`;
-      ctx.textAlign = 'right';
-      ctx.fillText('VICE // VI', w - pad - 12, pad + Math.round(w * 0.035));
-
-      ctx.fillStyle = '#ff6a00';
-      ctx.beginPath();
-      ctx.arc(pad + 18, h - pad - 18, Math.max(6, Math.round(w * 0.012)), 0, Math.PI * 2);
-      ctx.fill();
-    } else if (gf.type === 'anime') {
-      // Marco Anime Power / Manga Action
-      const pad = Math.round(Math.min(w, h) * 0.024);
-      const thick = Math.max(4, Math.round(w * (gf.thickness || 6) * 0.0018));
-      const pulse = gf.animated !== false ? (0.7 + 0.3 * Math.sin(state.currentTime * 7)) : 1.0;
-      ctx.strokeStyle = color;
-      ctx.lineWidth = thick;
-      ctx.shadowColor = color;
-      ctx.shadowBlur = 24 * pulse;
-      ctx.strokeRect(pad, pad, w - pad * 2, h - pad * 2);
-
-      const cSize = Math.round(Math.min(w, h) * 0.1);
-      ctx.lineWidth = thick * 2;
-      ctx.beginPath();
-      ctx.moveTo(pad - 4, pad + cSize); ctx.lineTo(pad - 4, pad - 4); ctx.lineTo(pad + cSize, pad - 4);
-      ctx.moveTo(w - pad + 4 - cSize, pad - 4); ctx.lineTo(w - pad + 4, pad - 4); ctx.lineTo(w - pad + 4, pad + cSize);
-      ctx.moveTo(pad - 4, h - pad + 4 - cSize); ctx.lineTo(pad - 4, h - pad + 4); ctx.lineTo(pad + cSize, h - pad + 4);
-      ctx.moveTo(w - pad + 4 - cSize, h - pad + 4); ctx.lineTo(w - pad + 4, h - pad + 4); ctx.lineTo(w - pad + 4, h - pad + 4 - cSize);
-      ctx.stroke();
-      ctx.shadowBlur = 0;
-
-      ctx.fillStyle = '#ffffff';
-      ctx.font = `900 ${Math.max(11, Math.round(w * 0.02))}px monospace`;
-      ctx.textAlign = 'left';
-      ctx.fillText('⚡ POWER // 限界突破', pad + 14, pad + 24);
-    } else if (gf.type === 'synthwave') {
-      // Marco Synthwave 80s / Outrun Retro Grid
-      const pad = Math.round(Math.min(w, h) * 0.02);
-      const thick = Math.max(3, Math.round(w * (gf.thickness || 6) * 0.0015));
-      const grad = ctx.createLinearGradient(0, 0, w, h);
-      grad.addColorStop(0, '#ec4899');
-      grad.addColorStop(0.5, '#8b5cf6');
-      grad.addColorStop(1, '#06b6d4');
-      ctx.strokeStyle = grad;
-      ctx.lineWidth = thick;
-      ctx.shadowColor = '#ec4899';
-      ctx.shadowBlur = 18;
-      ctx.strokeRect(pad, pad, w - pad * 2, h - pad * 2);
-
-      const gridH = Math.round(h * 0.16);
-      const gridY = h - pad - gridH;
-      ctx.strokeStyle = 'rgba(6, 182, 212, 0.45)';
-      ctx.lineWidth = 1.5;
-      for (let i = 1; i <= 5; i++) {
-        const y = gridY + (gridH * (i * i)) / 25;
-        ctx.beginPath(); ctx.moveTo(pad, y); ctx.lineTo(w - pad, y); ctx.stroke();
-      }
-      const cols = 7;
-      const vpX = w / 2;
-      for (let c = 0; c <= cols; c++) {
-        const bX = pad + (c * (w - pad * 2)) / cols;
-        ctx.beginPath(); ctx.moveTo(vpX, gridY); ctx.lineTo(bX, h - pad); ctx.stroke();
-      }
-      ctx.shadowBlur = 0;
-    } else if (gf.type === 'warzone') {
-      // Marco Warzone / Tactical FPS HUD
-      const pad = Math.round(Math.min(w, h) * 0.028);
-      const thick = Math.max(3, Math.round(w * (gf.thickness || 6) * 0.0016));
-      ctx.strokeStyle = color;
-      ctx.lineWidth = thick;
-      ctx.strokeRect(pad, pad, w - pad * 2, h - pad * 2);
-
-      const compW = Math.round(w * 0.44);
-      const compH = Math.round(w * 0.038);
-      const compX = (w - compW) / 2;
-      const compY = pad + 8;
-      ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
-      ctx.fillRect(compX, compY, compW, compH);
-      ctx.strokeStyle = color;
-      ctx.lineWidth = 1.5;
-      ctx.strokeRect(compX, compY, compW, compH);
-      ctx.fillStyle = '#f8fafc';
-      ctx.font = `700 ${Math.max(10, Math.round(compH * 0.55))}px monospace`;
-      ctx.textAlign = 'center';
-      ctx.fillText('180  |  S  |  210  |  SW  |  240', w / 2, compY + compH * 0.68);
-
-      ctx.fillStyle = 'rgba(15, 23, 42, 0.8)';
-      ctx.fillRect(pad + 8, h - pad - 26, Math.round(w * 0.32), 20);
-      ctx.fillStyle = '#38bdf8';
-      ctx.font = `700 ${Math.max(9, Math.round(w * 0.018))}px monospace`;
-      ctx.textAlign = 'left';
-      ctx.fillText('LAT 25°46N // ELEV 14M', pad + 14, h - pad - 12);
-    }
-
-    // Promoción de Canal / Streamer: Imagen / Logo + Texto promocionado
-    if (hasLogo || hasText) {
-      const bScale = (gf.badgeScale || 100) / 100;
-      const cx = (gf.badgeX ?? 0.5) * w;
-      const cy = (gf.badgeY ?? 0.06) * h;
-      const fontSize = Math.max(16, Math.round(w * 0.03 * bScale));
-      ctx.font = `800 ${fontSize}px Inter, system-ui, sans-serif`;
-
-      const tagText = hasText ? gf.channelTag.trim() : '';
-      const tw = hasText ? ctx.measureText(tagText).width : 0;
-
-      let logoW = 0;
-      let logoH = 0;
-      if (hasLogo && gf.channelLogoImg) {
-        const imgAspect = Math.max(0.25, Math.min(3.5, (gf.channelLogoImg.width || 1) / Math.max(1, gf.channelLogoImg.height || 1)));
-        logoH = hasText ? Math.round(fontSize * 1.55) : Math.round(w * 0.1 * bScale);
-        logoW = Math.round(logoH * imgAspect);
-      }
-
-      const gap = hasLogo && hasText ? Math.round(fontSize * 0.45) : 0;
-      const padX = hasText ? Math.round(fontSize * 0.85) : Math.round(logoH * 0.22);
-      const padY = hasText ? Math.round(fontSize * 0.48) : Math.round(logoH * 0.22);
-      const contentW = logoW + gap + tw;
-      const contentH = Math.max(logoH, hasText ? fontSize : 0);
-      const boxW = contentW + padX * 2;
-      const boxH = contentH + padY * 2;
-      const bx = cx - boxW / 2;
-      const by = cy - boxH / 2;
-
-      gf._lastBadgeBox = {
-        normX: cx / w,
-        normY: cy / h,
-        halfNormW: (boxW / 2) / w,
-        halfNormH: (boxH / 2) / h
-      };
-
-      // Cápsula / Placa promocional del canal
-      ctx.save();
-      ctx.shadowColor = 'rgba(0, 0, 0, 0.65)';
-      ctx.shadowBlur = 14;
-      ctx.fillStyle = 'rgba(10, 10, 10, 0.88)';
-      ctx.strokeStyle = color;
-      ctx.lineWidth = Math.max(2.5, Math.round(w * 0.003 * bScale));
-      ctx.beginPath();
-      ctx.roundRect(bx, by, boxW, boxH, hasText ? 999 : Math.round(Math.min(boxW, boxH) * 0.25));
-      ctx.fill();
-      ctx.stroke();
-      ctx.restore();
-
-      let curX = bx + padX;
-      if (hasLogo && gf.channelLogoImg) {
-        const ly = cy - logoH / 2;
-        ctx.save();
+        // Esquinas reforzadas
+        const cornerLen = Math.round(Math.min(w, h) * 0.09);
+        ctx.lineWidth = Math.max(8, Math.round(w * 0.012));
         ctx.beginPath();
-        ctx.roundRect(curX, ly, logoW, logoH, Math.round(logoH * 0.2));
-        ctx.clip();
-        ctx.drawImage(gf.channelLogoImg, curX, ly, logoW, logoH);
-        ctx.restore();
-        curX += logoW + gap;
-      }
+        ctx.moveTo(pad, pad + cornerLen); ctx.lineTo(pad, pad); ctx.lineTo(pad + cornerLen, pad);
+        ctx.moveTo(w - pad - cornerLen, pad); ctx.lineTo(w - pad, pad); ctx.lineTo(w - pad, pad + cornerLen);
+        ctx.moveTo(pad, h - pad - cornerLen); ctx.lineTo(pad, h - pad); ctx.lineTo(pad + cornerLen, h - pad);
+        ctx.moveTo(w - pad - cornerLen, h - pad); ctx.lineTo(w - pad, h - pad); ctx.lineTo(w - pad, h - pad - cornerLen);
+        ctx.stroke();
+        ctx.shadowBlur = 0;
+      } else if (gf.type === 'shooter') {
+        // Marco Shooter Táctico (HUD Militar + Esquinas + Mira central sutil)
+        const pad = Math.round(Math.min(w, h) * 0.028);
+        ctx.strokeStyle = color;
+        ctx.lineWidth = Math.max(3, Math.round(w * 0.004));
+        const cLen = Math.round(Math.min(w, h) * 0.07);
 
-      if (hasText) {
-        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.moveTo(pad, pad + cLen); ctx.lineTo(pad, pad); ctx.lineTo(pad + cLen, pad);
+        ctx.moveTo(w - pad - cLen, pad); ctx.lineTo(w - pad, pad); ctx.lineTo(w - pad, pad + cLen);
+        ctx.moveTo(pad, h - pad - cLen); ctx.lineTo(pad, h - pad); ctx.lineTo(pad + cLen, h - pad);
+        ctx.moveTo(w - pad - cLen, h - pad); ctx.lineTo(w - pad, h - pad); ctx.lineTo(w - pad, h - pad - cLen);
+        ctx.stroke();
+
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.78)';
+        const badgeW = Math.round(w * 0.18);
+        const badgeH = Math.round(w * 0.042);
+        ctx.fillRect(w - pad - badgeW, pad + 10, badgeW, badgeH);
+        ctx.fillStyle = '#ef4444';
+        ctx.beginPath();
+        ctx.arc(w - pad - badgeW + badgeH * 0.45, pad + 10 + badgeH / 2, badgeH * 0.2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#f8fafc';
+        ctx.font = `700 ${Math.round(badgeH * 0.5)}px monospace`;
         ctx.textAlign = 'left';
         ctx.textBaseline = 'middle';
-        ctx.fillText(tagText, curX, cy);
-      }
-    } else {
-      gf._lastBadgeBox = null;
-    }
+        ctx.fillText('REC ● HUD', w - pad - badgeW + badgeH * 0.8, pad + 10 + badgeH / 2);
+      } else if (gf.type === 'twitch') {
+        const barH = Math.round(h * 0.045);
+        const grad = ctx.createLinearGradient(0, 0, w, 0);
+        grad.addColorStop(0, '#0f172a');
+        grad.addColorStop(0.5, color);
+        grad.addColorStop(1, '#0f172a');
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, w, barH);
+        ctx.fillRect(0, h - barH, w, barH);
 
-    ctx.restore();
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 4;
+        ctx.strokeRect(2, 2, Math.max(1, w - 4), Math.max(1, h - 4));
+      } else if (gf.type === 'esports') {
+        const pad = Math.round(Math.min(w, h) * 0.02);
+        const grad = ctx.createLinearGradient(0, 0, w, h);
+        grad.addColorStop(0, '#fbbf24');
+        grad.addColorStop(0.5, '#f59e0b');
+        grad.addColorStop(1, '#b45309');
+        ctx.strokeStyle = grad;
+        ctx.lineWidth = Math.max(6, Math.round(w * 0.009));
+        ctx.strokeRect(pad, pad, Math.max(1, w - pad * 2), Math.max(1, h - pad * 2));
+      } else if (gf.type === 'cyberpunk') {
+        const pad = Math.round(Math.min(w, h) * 0.024);
+        const cut = Math.round(Math.min(w, h) * 0.06);
+        ctx.strokeStyle = '#facc15';
+        ctx.lineWidth = Math.max(5, Math.round(w * 0.008));
+        if (!isExport) {
+          ctx.shadowColor = '#06b6d4';
+          ctx.shadowBlur = 10;
+        }
+        ctx.beginPath();
+        ctx.moveTo(pad + cut, pad);
+        ctx.lineTo(w - pad, pad);
+        ctx.lineTo(w - pad, h - pad - cut);
+        ctx.lineTo(w - pad - cut, h - pad);
+        ctx.lineTo(pad, h - pad);
+        ctx.lineTo(pad, pad + cut);
+        ctx.closePath();
+        ctx.stroke();
+        ctx.shadowBlur = 0;
+
+        ctx.fillStyle = '#06b6d4';
+        ctx.font = `800 ${Math.max(12, Math.round(w * 0.02))}px monospace`;
+        ctx.fillText('CYBER // SYS_2077', pad + cut + 8, pad + Math.round(w * 0.025));
+      } else if (gf.type === 'fire') {
+        const pad = Math.round(Math.min(w, h) * 0.02);
+        const pulse = 0.5 + 0.5 * Math.sin(state.currentTime * 6);
+        const grad = ctx.createLinearGradient(0, h, 0, 0);
+        grad.addColorStop(0, '#dc2626');
+        grad.addColorStop(0.5, '#f97316');
+        grad.addColorStop(1, '#facc15');
+        ctx.strokeStyle = grad;
+        ctx.lineWidth = Math.max(6, Math.round(w * (0.009 + pulse * 0.004)));
+        if (!isExport) {
+          ctx.shadowColor = '#f97316';
+          ctx.shadowBlur = 12;
+        }
+        ctx.strokeRect(pad, pad, Math.max(1, w - pad * 2), Math.max(1, h - pad * 2));
+        ctx.shadowBlur = 0;
+      } else if (gf.type === 'rgb') {
+        const pad = Math.round(Math.min(w, h) * 0.022);
+        const hue = Math.floor((Math.max(0, state.currentTime) * 90) % 360);
+        const c1 = `hsl(${hue}, 100%, 55%)`;
+        const c2 = `hsl(${(hue + 120) % 360}, 100%, 55%)`;
+        const c3 = `hsl(${(hue + 240) % 360}, 100%, 55%)`;
+        const grad = ctx.createLinearGradient(0, 0, w, h);
+        grad.addColorStop(0, c1);
+        grad.addColorStop(0.5, c2);
+        grad.addColorStop(1, c3);
+        ctx.strokeStyle = grad;
+        ctx.lineWidth = Math.max(6, Math.round(w * 0.01));
+        if (!isExport) {
+          ctx.shadowColor = c1;
+          ctx.shadowBlur = 10;
+        }
+        ctx.strokeRect(pad, pad, Math.max(1, w - pad * 2), Math.max(1, h - pad * 2));
+        ctx.shadowBlur = 0;
+      } else if (gf.type === 'minimal') {
+        const pad = Math.round(Math.min(w, h) * 0.03);
+        ctx.strokeStyle = color;
+        ctx.lineWidth = Math.max(3, Math.round(w * 0.0045));
+        ctx.beginPath();
+        safeRoundRect(ctx, pad, pad, Math.max(1, w - pad * 2), Math.max(1, h - pad * 2), Math.round(Math.min(w, h) * 0.04));
+        ctx.stroke();
+      } else if (gf.type === 'arcade') {
+        const pad = Math.round(Math.min(w, h) * 0.025);
+        ctx.strokeStyle = '#a855f7';
+        ctx.lineWidth = Math.max(4, Math.round(w * 0.006));
+        ctx.strokeRect(pad, pad, Math.max(1, w - pad * 2), Math.max(1, h - pad * 2));
+        ctx.strokeStyle = '#22d3ee';
+        ctx.strokeRect(pad + 6, pad + 6, Math.max(1, w - (pad + 6) * 2), Math.max(1, h - (pad + 6) * 2));
+        ctx.fillStyle = '#facc15';
+        ctx.font = `800 ${Math.max(13, Math.round(w * 0.024))}px monospace`;
+        ctx.textAlign = 'center';
+        ctx.fillText('1UP  HIGH SCORE  999990', w / 2, pad + 26);
+      } else if (gf.type === 'cambox') {
+        const splitY = Math.round(h * 0.34);
+        ctx.strokeStyle = color;
+        ctx.lineWidth = Math.max(5, Math.round(w * 0.008));
+        ctx.strokeRect(4, 4, Math.max(1, w - 8), Math.max(1, h - 8));
+        ctx.beginPath();
+        ctx.moveTo(0, splitY);
+        ctx.lineTo(w, splitY);
+        ctx.stroke();
+      } else if (gf.type === 'gta6') {
+        // Marco GTA 6 Vice City / Leonida (Gradiente rotativo 360° ultra-estable y seguro)
+        const pad = Math.round(Math.min(w, h) * 0.022);
+        const thick = Math.max(3, Math.round(w * (gf.thickness || 6) * 0.0016));
+        const safeTime = Math.max(0, Number(state.currentTime) || 0);
+        const angle = gf.animated !== false ? (safeTime * 1.2) : 0.78;
+        const cosA = Math.cos(angle);
+        const sinA = Math.sin(angle);
+        const cx = w / 2;
+        const cy = h / 2;
+
+        const grad = ctx.createLinearGradient(
+          cx - cosA * (w * 0.5),
+          cy - sinA * (h * 0.5),
+          cx + cosA * (w * 0.5),
+          cy + sinA * (h * 0.5)
+        );
+        grad.addColorStop(0, '#ff007f');
+        grad.addColorStop(0.35, '#ff6a00');
+        grad.addColorStop(0.7, '#00f5d4');
+        grad.addColorStop(1, '#ff007f');
+
+        if (!isExport) {
+          ctx.shadowColor = '#ff007f';
+          ctx.shadowBlur = 8;
+        }
+        ctx.strokeStyle = grad;
+        ctx.lineWidth = thick;
+        ctx.strokeRect(pad, pad, Math.max(1, w - pad * 2), Math.max(1, h - pad * 2));
+        ctx.shadowBlur = 0;
+
+        const innerPad = pad + thick + 3;
+        if (w > innerPad * 2 && h > innerPad * 2) {
+          ctx.strokeStyle = '#00f5d4';
+          ctx.lineWidth = Math.max(1.5, Math.round(thick * 0.35));
+          ctx.strokeRect(innerPad, innerPad, w - innerPad * 2, h - innerPad * 2);
+        }
+
+        ctx.fillStyle = '#ff007f';
+        ctx.font = `900 ${Math.max(11, Math.round(w * 0.022))}px 'Arial Black', sans-serif`;
+        ctx.textAlign = 'right';
+        ctx.fillText('VICE // VI', w - pad - 12, pad + Math.round(w * 0.035));
+
+        ctx.fillStyle = '#ff6a00';
+        ctx.beginPath();
+        ctx.arc(pad + 18, h - pad - 18, Math.max(5, Math.round(w * 0.011)), 0, Math.PI * 2);
+        ctx.fill();
+      } else if (gf.type === 'anime') {
+        // Marco Anime Power / Manga Action
+        const pad = Math.round(Math.min(w, h) * 0.024);
+        const thick = Math.max(4, Math.round(w * (gf.thickness || 6) * 0.0018));
+        if (!isExport) {
+          ctx.shadowColor = color;
+          ctx.shadowBlur = 8;
+        }
+        ctx.strokeStyle = color;
+        ctx.lineWidth = thick;
+        ctx.strokeRect(pad, pad, Math.max(1, w - pad * 2), Math.max(1, h - pad * 2));
+        ctx.shadowBlur = 0;
+
+        const cSize = Math.round(Math.min(w, h) * 0.09);
+        ctx.lineWidth = thick * 1.8;
+        ctx.beginPath();
+        ctx.moveTo(pad - 3, pad + cSize); ctx.lineTo(pad - 3, pad - 3); ctx.lineTo(pad + cSize, pad - 3);
+        ctx.moveTo(w - pad + 3 - cSize, pad - 3); ctx.lineTo(w - pad + 3, pad - 3); ctx.lineTo(w - pad + 3, pad + cSize);
+        ctx.moveTo(pad - 3, h - pad + 3 - cSize); ctx.lineTo(pad - 3, h - pad + 3); ctx.lineTo(pad + cSize, h - pad + 3);
+        ctx.moveTo(w - pad + 3 - cSize, h - pad + 3); ctx.lineTo(w - pad + 3, h - pad + 3); ctx.lineTo(w - pad + 3, h - pad + 3 - cSize);
+        ctx.stroke();
+
+        ctx.fillStyle = '#ffffff';
+        ctx.font = `900 ${Math.max(11, Math.round(w * 0.02))}px monospace`;
+        ctx.textAlign = 'left';
+        ctx.fillText('⚡ POWER // 限界突破', pad + 14, pad + 24);
+      } else if (gf.type === 'synthwave') {
+        // Marco Synthwave 80s / Outrun Retro Grid
+        const pad = Math.round(Math.min(w, h) * 0.02);
+        const thick = Math.max(3, Math.round(w * (gf.thickness || 6) * 0.0015));
+        const grad = ctx.createLinearGradient(0, 0, w, h);
+        grad.addColorStop(0, '#ec4899');
+        grad.addColorStop(0.5, '#8b5cf6');
+        grad.addColorStop(1, '#06b6d4');
+        if (!isExport) {
+          ctx.shadowColor = '#ec4899';
+          ctx.shadowBlur = 8;
+        }
+        ctx.strokeStyle = grad;
+        ctx.lineWidth = thick;
+        ctx.strokeRect(pad, pad, Math.max(1, w - pad * 2), Math.max(1, h - pad * 2));
+        ctx.shadowBlur = 0; // Garantizar 0 blur para la rejilla inferior
+
+        const gridH = Math.round(h * 0.08);
+        const gridY = h - pad - gridH;
+        ctx.strokeStyle = 'rgba(6, 182, 212, 0.4)';
+        ctx.lineWidth = 1.5;
+        for (let i = 1; i <= 4; i++) {
+          const y = gridY + (gridH * (i * i)) / 16;
+          ctx.beginPath(); ctx.moveTo(pad, y); ctx.lineTo(w - pad, y); ctx.stroke();
+        }
+        const cols = 6;
+        const vpX = w / 2;
+        for (let c = 0; c <= cols; c++) {
+          const bX = pad + (c * (w - pad * 2)) / cols;
+          ctx.beginPath(); ctx.moveTo(vpX, gridY); ctx.lineTo(bX, h - pad); ctx.stroke();
+        }
+      } else if (gf.type === 'warzone') {
+        // Marco Warzone / Tactical FPS HUD
+        const pad = Math.round(Math.min(w, h) * 0.028);
+        const thick = Math.max(3, Math.round(w * (gf.thickness || 6) * 0.0016));
+        ctx.strokeStyle = color;
+        ctx.lineWidth = thick;
+        ctx.strokeRect(pad, pad, Math.max(1, w - pad * 2), Math.max(1, h - pad * 2));
+
+        const compW = Math.round(w * 0.44);
+        const compH = Math.round(w * 0.038);
+        const compX = (w - compW) / 2;
+        const compY = pad + 8;
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.65)';
+        ctx.fillRect(compX, compY, compW, compH);
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(compX, compY, compW, compH);
+        ctx.fillStyle = '#f8fafc';
+        ctx.font = `700 ${Math.max(10, Math.round(compH * 0.55))}px monospace`;
+        ctx.textAlign = 'center';
+        ctx.fillText('180  |  S  |  210  |  SW  |  240', w / 2, compY + compH * 0.68);
+
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.6)';
+        ctx.fillRect(pad + 8, h - pad - 24, Math.round(w * 0.32), 20);
+        ctx.fillStyle = '#38bdf8';
+        ctx.font = `700 ${Math.max(9, Math.round(w * 0.018))}px monospace`;
+        ctx.textAlign = 'left';
+        ctx.fillText('LAT 25°46N // ELEV 14M', pad + 14, h - pad - 10);
+      }
+
+      // Promoción de Canal / Streamer: Imagen / Logo + Texto promocionado
+      if (hasLogo || hasText) {
+        const bScale = (gf.badgeScale || 100) / 100;
+        const cx = (gf.badgeX ?? 0.5) * w;
+        const cy = (gf.badgeY ?? 0.06) * h;
+        const fontSize = Math.max(16, Math.round(w * 0.03 * bScale));
+        ctx.font = `800 ${fontSize}px Inter, system-ui, sans-serif`;
+
+        const tagText = hasText ? gf.channelTag.trim() : '';
+        const tw = hasText ? ctx.measureText(tagText).width : 0;
+
+        let logoW = 0;
+        let logoH = 0;
+        if (hasLogo && gf.channelLogoImg) {
+          const imgAspect = Math.max(0.25, Math.min(3.5, (gf.channelLogoImg.width || 1) / Math.max(1, gf.channelLogoImg.height || 1)));
+          logoH = hasText ? Math.round(fontSize * 1.55) : Math.round(w * 0.1 * bScale);
+          logoW = Math.round(logoH * imgAspect);
+        }
+
+        const gap = hasLogo && hasText ? Math.round(fontSize * 0.45) : 0;
+        const padX = hasText ? Math.round(fontSize * 0.85) : Math.round(logoH * 0.22);
+        const padY = hasText ? Math.round(fontSize * 0.48) : Math.round(logoH * 0.22);
+        const contentW = logoW + gap + tw;
+        const contentH = Math.max(logoH, hasText ? fontSize : 0);
+        const boxW = contentW + padX * 2;
+        const boxH = contentH + padY * 2;
+        const bx = cx - boxW / 2;
+        const by = cy - boxH / 2;
+
+        gf._lastBadgeBox = {
+          normX: cx / w,
+          normY: cy / h,
+          halfNormW: (boxW / 2) / w,
+          halfNormH: (boxH / 2) / h
+        };
+
+        // Cápsula / Placa promocional del canal
+        ctx.save();
+        if (!isExport) {
+          ctx.shadowColor = 'rgba(0, 0, 0, 0.65)';
+          ctx.shadowBlur = 8;
+        }
+        ctx.fillStyle = 'rgba(10, 10, 10, 0.88)';
+        ctx.strokeStyle = color;
+        ctx.lineWidth = Math.max(2.5, Math.round(w * 0.003 * bScale));
+        ctx.beginPath();
+        safeRoundRect(ctx, bx, by, boxW, boxH, hasText ? Math.min(boxW, boxH) / 2 : Math.round(Math.min(boxW, boxH) * 0.25));
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+
+        let curX = bx + padX;
+        if (hasLogo && gf.channelLogoImg) {
+          const ly = cy - logoH / 2;
+          ctx.save();
+          ctx.beginPath();
+          safeRoundRect(ctx, curX, ly, logoW, logoH, Math.round(logoH * 0.2));
+          ctx.clip();
+          ctx.drawImage(gf.channelLogoImg, curX, ly, logoW, logoH);
+          ctx.restore();
+          curX += logoW + gap;
+        }
+
+        if (hasText) {
+          ctx.fillStyle = '#ffffff';
+          ctx.textAlign = 'left';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(tagText, curX, cy);
+        }
+      } else {
+        gf._lastBadgeBox = null;
+      }
+    } catch (err) {
+      console.warn('Error al dibujar marco gamer:', err);
+    } finally {
+      ctx.restore();
+    }
   }
 
   function drawCenterAndSafeGuides(ctx, w, h) {
@@ -3689,11 +3721,13 @@
           v.playbackRate = clip.speed;
         }
         const desiredVol = clip.muted ? 0 : Math.max(0, Math.min(1, clip.volume));
-        if (state.isExporting && v._exportGainNode) {
-          // Durante exportación mantenemos el decodificador nativo activo al 100% y regulamos el volumen en el nodo de ganancia
-          v.muted = false;
-          v.volume = 1.0;
-          v._exportGainNode.gain.value = desiredVol;
+        if (state.isExporting) {
+          // Durante exportación silenciamos la salida física por los parlantes del usuario
+          v.muted = true;
+          v.volume = 0;
+          if (v._exportGainNode) {
+            v._exportGainNode.gain.value = desiredVol;
+          }
         } else {
           v.muted = Boolean(clip.muted);
           if (Math.abs(v.volume - desiredVol) > 0.01) {
@@ -3749,6 +3783,12 @@
     state.audioClips.forEach(ac => {
       if (!ac.audioEl) return;
       const aEl = ac.audioEl;
+      if (state.isExporting) {
+        aEl.muted = true;
+        aEl.volume = 0;
+        if (!aEl.paused) aEl.pause();
+        return;
+      }
       const aStart = ac.timelineStart || 0;
       const aEnd = aStart + getAudioClipEffectiveDuration(ac);
       if (state.currentTime >= aStart && state.currentTime <= aEnd && !ac.muted && (ac.volume ?? 1) > 0) {
@@ -3780,8 +3820,13 @@
         const media = state.mediaLibrary.find(m => m.id === col.mediaId);
         const maxD = (media && media.duration) || cv.duration || 10;
         const targetT = ((col.trimStart || 0) + (state.currentTime - cStart)) % Math.max(0.2, maxD);
-        cv.muted = (col.volume || 0) <= 0;
-        cv.volume = Math.max(0, Math.min(1, (col.volume || 0) / 100));
+        if (state.isExporting) {
+          cv.muted = true;
+          cv.volume = 0;
+        } else {
+          cv.muted = (col.volume || 0) <= 0;
+          cv.volume = Math.max(0, Math.min(1, (col.volume || 0) / 100));
+        }
         if (Math.abs(cv.currentTime - targetT) > 0.25 && !cv.seeking) {
           try { cv.currentTime = targetT; } catch (_) {}
         }
@@ -3817,6 +3862,69 @@
     }
   }
 
+  let playbackTicker = null;
+  let playbackWakeLock = null;
+
+  async function requestPlaybackWakeLock() {
+    if ('wakeLock' in navigator && !playbackWakeLock) {
+      try {
+        playbackWakeLock = await navigator.wakeLock.request('screen');
+      } catch (_) {}
+    }
+  }
+
+  function releasePlaybackWakeLock() {
+    if (playbackWakeLock) {
+      try { playbackWakeLock.release(); } catch (_) {}
+      playbackWakeLock = null;
+    }
+  }
+
+  function scheduleNextPlaybackFrame() {
+    if (!state.isPlaying) return;
+    if (document.hidden) {
+      if (!playbackTicker) {
+        playbackTicker = createBackgroundLoopTicker();
+        if (playbackTicker) {
+          playbackTicker.onmessage = () => {
+            if (state.isPlaying && document.hidden) {
+              playbackLoop(performance.now());
+            }
+          };
+          playbackTicker.postMessage({ action: 'start', interval: 25 });
+        }
+      }
+    } else {
+      if (playbackTicker) {
+        try {
+          playbackTicker.postMessage({ action: 'stop' });
+          playbackTicker.terminate();
+        } catch (_) {}
+        playbackTicker = null;
+      }
+      animFrameId = requestAnimationFrame(playbackLoop);
+    }
+  }
+
+  // Escuchar cuando el usuario minimiza o cambia de pestaña para que la reproducción nunca se pause sola
+  document.addEventListener('visibilitychange', () => {
+    if (state.isPlaying) {
+      lastFrameTimestamp = performance.now();
+      if (document.hidden) {
+        scheduleNextPlaybackFrame();
+      } else {
+        if (playbackTicker) {
+          try {
+            playbackTicker.postMessage({ action: 'stop' });
+            playbackTicker.terminate();
+          } catch (_) {}
+          playbackTicker = null;
+        }
+        animFrameId = requestAnimationFrame(playbackLoop);
+      }
+    }
+  });
+
   function startPlayback() {
     const totalDur = getTotalDuration();
     if (totalDur <= 0) {
@@ -3845,7 +3953,8 @@
       }
     }
 
-    animFrameId = requestAnimationFrame(playbackLoop);
+    requestPlaybackWakeLock();
+    scheduleNextPlaybackFrame();
   }
 
   function pausePlayback() {
@@ -3853,6 +3962,14 @@
     iconPlay.style.display = 'block';
     iconPause.style.display = 'none';
     if (animFrameId) cancelAnimationFrame(animFrameId);
+    if (playbackTicker) {
+      try {
+        playbackTicker.postMessage({ action: 'stop' });
+        playbackTicker.terminate();
+      } catch (_) {}
+      playbackTicker = null;
+    }
+    releasePlaybackWakeLock();
     stopAllMediaElements();
     renderFrame();
   }
@@ -3864,7 +3981,7 @@
 
   function playbackLoop(now) {
     if (!state.isPlaying) return;
-    const dt = Math.min(0.1, (now - lastFrameTimestamp) / 1000);
+    const dt = Math.min(0.12, Math.max(0, (now - lastFrameTimestamp) / 1000));
     lastFrameTimestamp = now;
 
     const totalDur = getTotalDuration();
@@ -3880,7 +3997,7 @@
     syncActiveMediaPlayback(totalDur);
     updatePlayheadUI();
     renderFrame();
-    animFrameId = requestAnimationFrame(playbackLoop);
+    scheduleNextPlaybackFrame();
   }
 
   function seekTo(timeSec) {
@@ -3998,33 +4115,49 @@
       } catch (_) {}
     }
 
+    let pendingExportStep = null;
     const bgTicker = createBackgroundLoopTicker();
-    const bgCallbacks = [];
+
     if (bgTicker) {
       bgTicker.onmessage = () => {
-        if (bgCallbacks.length > 0) {
-          const cb = bgCallbacks.shift();
-          cb(performance.now());
+        if (pendingExportStep && (document.hidden || !document.hasFocus())) {
+          const fn = pendingExportStep;
+          pendingExportStep = null;
+          fn(performance.now());
         }
       };
       bgTicker.postMessage({ action: 'start', interval: 16 });
     }
 
-    function scheduleExportNextFrame(stepFn) {
-      let executed = false;
-      const run = (now) => {
-        if (executed) return;
-        executed = true;
-        stepFn(now);
-      };
-
-      if (!document.hidden) {
-        requestAnimationFrame(run);
+    const onVisChange = () => {
+      if (document.hidden && pendingExportStep) {
+        const fn = pendingExportStep;
+        pendingExportStep = null;
+        fn(performance.now());
       }
-      if (bgTicker) {
-        bgCallbacks.push(run);
-      } else if (document.hidden) {
-        setTimeout(() => run(performance.now()), 16);
+    };
+    document.addEventListener('visibilitychange', onVisChange);
+
+    function scheduleExportNextFrame(stepFn) {
+      pendingExportStep = stepFn;
+      if (document.hidden) {
+        if (!bgTicker) {
+          setTimeout(() => {
+            if (pendingExportStep) {
+              const fn = pendingExportStep;
+              pendingExportStep = null;
+              fn(performance.now());
+            }
+          }, 16);
+        }
+      } else {
+        requestAnimationFrame((now) => {
+          if (pendingExportStep) {
+            const fn = pendingExportStep;
+            pendingExportStep = null;
+            fn(now);
+          }
+        });
       }
     }
 
@@ -4112,9 +4245,9 @@
 
     usedMediaItems.forEach(m => {
       const v = m.videoEl;
-      v.muted = false;
+      v.muted = true; // Silenciado para que no emita sonido por los parlantes durante la exportación
+      v.volume = 0;
       v.loop = true; // Evita que el evento 'ended' cierre la pista de audio durante la exportación
-      v.volume = 1.0;
       v._exportGainNode = null;
       v._capturedAudioTracks = null;
     });
@@ -4125,8 +4258,8 @@
       if (firstMedia && firstMedia.videoEl) {
         const fv = firstMedia.videoEl;
         fv.playbackRate = firstRange.clip.speed;
-        fv.muted = false;
-        fv.volume = 1.0;
+        fv.muted = true; // Silenciado en parlantes
+        fv.volume = 0;
         fv.currentTime = firstRange.clip.trimStart;
         await new Promise(res => {
           const onSeeked = () => {
@@ -4145,12 +4278,26 @@
 
     if (state.bgMusic && state.bgMusic.audioEl) {
       const bgEl = state.bgMusic.audioEl;
-      bgEl.muted = false;
-      bgEl.volume = 1.0;
+      bgEl.muted = true; // Silenciado en parlantes
+      bgEl.volume = 0;
       bgEl._exportGainNode = null;
       try { bgEl.currentTime = 0; } catch (_) {}
-      await bgEl.play().catch(() => {});
     }
+
+    state.audioClips.forEach(ac => {
+      if (ac.audioEl) {
+        ac.audioEl.muted = true;
+        ac.audioEl.volume = 0;
+        if (!ac.audioEl.paused) ac.audioEl.pause();
+      }
+    });
+
+    state.collageLayers.forEach(col => {
+      if (col.videoEl) {
+        col.videoEl.muted = true;
+        col.videoEl.volume = 0;
+      }
+    });
 
     // Breve espera para asegurar que el pipeline de audio del navegador esté emitiendo muestras PCM
     await new Promise(r => setTimeout(r, 80));
@@ -4672,6 +4819,7 @@
     }
 
     // Limpieza de ticker de segundo plano y Wake Lock
+    document.removeEventListener('visibilitychange', onVisChange);
     if (bgTicker) {
       try {
         bgTicker.postMessage({ action: 'stop' });
@@ -4686,8 +4834,26 @@
     usedMediaItems.forEach(m => {
       if (m.videoEl) {
         m.videoEl.loop = false;
+        m.videoEl.muted = false;
+        m.videoEl.volume = 1.0;
         m.videoEl._exportGainNode = null;
         m.videoEl._capturedAudioTracks = null;
+      }
+    });
+    if (state.bgMusic && state.bgMusic.audioEl) {
+      state.bgMusic.audioEl.muted = false;
+      state.bgMusic.audioEl.volume = state.bgMusic.volume;
+    }
+    state.audioClips.forEach(ac => {
+      if (ac.audioEl) {
+        ac.audioEl.muted = Boolean(ac.muted);
+        ac.audioEl.volume = Math.max(0, Math.min(1, ac.volume ?? 1.0));
+      }
+    });
+    state.collageLayers.forEach(col => {
+      if (col.videoEl) {
+        col.videoEl.muted = (col.volume || 0) <= 0;
+        col.videoEl.volume = Math.max(0, Math.min(1, (col.volume || 0) / 100));
       }
     });
     if (keepAliveOsc) {
